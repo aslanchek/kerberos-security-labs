@@ -1,0 +1,79 @@
+name: kerberos-cve-lab
+
+services:
+  dc:
+    image: tkaefer/alpine-samba-ad-container@sha256:1c95bbae397f5d05823dcab9699ce6452349e281ab910ff73db349f6d21a84fd
+    hostname: dc1
+    entrypoint: ["/bin/sh", "/opt/lab/scenarios/common/start-dc.sh"]
+    environment:
+      SAMBA_DOMAIN: LAB
+      SAMBA_REALM: LAB.TEST
+      SAMBA_ADMIN_PASSWORD: Admin!Lab2022
+      KERBEROS_PASSWORD: Master!Lab2022
+      OMIT_EXPORT_KEY_TAB: "true"
+    cap_add:
+      - SYS_ADMIN
+    volumes:
+      - ./:/opt/lab:ro
+    networks:
+      lab:
+        aliases:
+          - dc1.lab.test
+
+  attacker-expired:
+    build:
+      context: .
+      dockerfile: scenarios/01-expired-password/Dockerfile
+    working_dir: /opt/lab
+    environment:
+      REALM: LAB.TEST
+      DC_NAME: dc1.lab.test
+      STUDENT: expired
+      PASSWORD: Student!Lab2022
+      SPN: cifs/dc1.lab.test
+      OUT: /artifacts/expired-cifs.ccache
+      KRB5_CONFIG: /opt/lab/scenarios/common/krb5.conf
+    volumes:
+      - ./:/opt/lab:ro
+      - ./.artifacts:/artifacts
+    networks:
+      - lab
+    depends_on:
+      - dc
+    stdin_open: true
+    tty: true
+
+  attacker-roast:
+    build:
+      context: .
+      dockerfile: scenarios/02-rc4-downgrade/Dockerfile
+    working_dir: /opt/lab
+    environment:
+      REALM: LAB.TEST
+      DC_NAME: dc1.lab.test
+      STUDENT: student
+      PASSWORD: Student!Lab2022
+      SVC_PASSWORD: Summer2022!
+      SVC_PRINCIPAL: svcflag@LAB.TEST
+      KRB5_CONFIG: /opt/lab/scenarios/common/krb5.conf
+      KRB5CCNAME: /artifacts/svcflag.ccache
+    volumes:
+      - ./:/opt/lab:ro
+      - ./.artifacts:/artifacts
+    networks:
+      - lab
+    depends_on:
+      - dc
+    stdin_open: true
+    tty: true
+
+  john:
+    image: ghcr.io/openwall/john:bleeding@sha256:6477ea2cae5ece48335c1a42826dbcf2b66ef3d677b8b12d76b1dc419afa2bf1
+    network_mode: none
+    volumes:
+      - ./.artifacts:/work
+      - ./scenarios/02-rc4-downgrade:/scenario:ro
+
+networks:
+  lab:
+    driver: bridge

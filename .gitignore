@@ -1,0 +1,21 @@
+# Local runtime artifacts
+.artifacts/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+
+# Kerberos tickets and captures
+*.ccache
+*.kirbi
+*.pcap
+*.pcapng
+
+# Local editor/OS files
+.DS_Store
+.idea/
+.vscode/
+*.swp
