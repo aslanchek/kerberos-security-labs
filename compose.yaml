@@ -33,6 +33,7 @@ services:
       SPN: cifs/dc1.lab.test
       OUT: /artifacts/admin-cifs.ccache
       KRB5_CONFIG: /opt/lab/scenarios/common/krb5.conf
+      KRB5CCNAME: /artifacts/admin-cifs.ccache
     volumes:
       - ./:/opt/lab:ro
       - ./.artifacts:/artifacts

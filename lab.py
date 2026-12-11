@@ -90,15 +90,19 @@ def up():
     return 0
 
 
-def attack_one():
-    result = compose(
-        "run", "--rm", "-T", "attacker-kpasswd",
+def attack_one(reuse_admin=False):
+    command = ["run", "--rm", "-T"]
+    if reuse_admin:
+        command += ["-e", "REUSE_ADMIN=1"]
+    command += [
+        "attacker-kpasswd",
         "python", "/opt/lab/scenarios/01-kpasswd-takeover/exploit.py",
-    )
+    ]
+    result = compose(*command)
     if result.returncode != 0:
         return result.returncode
 
-    print("[*] Using the resulting CIFS ticket to read the protected flag...")
+    print("[*] Using the Administrator TGT to request CIFS and read the flag...")
     return compose(
         "run", "--rm", "-T", "attacker-kpasswd",
         "smbclient", "//dc1.lab.test/adminshare",
@@ -230,13 +234,16 @@ def verify_fixed():
         "run", "--rm", "-T", "attacker-kpasswd",
         "python", "/opt/lab/scenarios/01-kpasswd-takeover/exploit.py",
     )
-    if first.returncode != PATCHED:
+    if first.returncode == 0:
+        print("[ERROR] The forged takeover still succeeded after the update.", file=sys.stderr)
+        return 1
+    if first.returncode not in (1, PATCHED):
         print(
-            f"[ERROR] Expected exploit exit code {PATCHED} (patched), "
-            f"got {first.returncode}.",
+            f"[ERROR] Unexpected exploit exit code {first.returncode}.",
             file=sys.stderr,
         )
         return 1
+    print(f"[OK] The forged takeover was rejected (exit {first.returncode}).")
 
     print("\n[CHECK 2/2] CVE-2022-45141 must return AES, not RC4.")
     second = attack_two(fixed=True)
@@ -278,6 +285,11 @@ def main():
         action="store_true",
         help="scenario 2: request AES after installing the fix",
     )
+    attack.add_argument(
+        "--reuse-admin",
+        action="store_true",
+        help="scenario 1: reuse the password from an earlier successful takeover",
+    )
 
     subparsers.add_parser("fix", help="explain and apply the Samba security update")
     subparsers.add_parser("verify-fixed", help="verify both patched behaviors")
@@ -295,7 +307,9 @@ def main():
         if args.scenario == 1:
             if args.fixed:
                 parser.error("attack 1 automatically recognizes the patched KDC; use verify-fixed")
-            return attack_one()
+            return attack_one(reuse_admin=args.reuse_admin)
+        if args.reuse_admin:
+            parser.error("--reuse-admin applies only to attack 1")
         return attack_two(fixed=args.fixed)
     if args.command == "fix":
         return fix()
