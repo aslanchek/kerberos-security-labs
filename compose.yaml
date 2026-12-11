@@ -20,18 +20,18 @@ services:
         aliases:
           - dc1.lab.test
 
-  attacker-expired:
+  attacker-kpasswd:
     build:
       context: .
-      dockerfile: scenarios/01-expired-password/Dockerfile
+      dockerfile: scenarios/01-kpasswd-takeover/Dockerfile
     working_dir: /opt/lab
     environment:
       REALM: LAB.TEST
       DC_NAME: dc1.lab.test
-      STUDENT: expired
+      STUDENT: student
       PASSWORD: Student!Lab2022
       SPN: cifs/dc1.lab.test
-      OUT: /artifacts/expired-cifs.ccache
+      OUT: /artifacts/admin-cifs.ccache
       KRB5_CONFIG: /opt/lab/scenarios/common/krb5.conf
     volumes:
       - ./:/opt/lab:ro

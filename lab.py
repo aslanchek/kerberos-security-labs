@@ -61,7 +61,7 @@ def samba_version():
 
 def up():
     ARTIFACTS.mkdir(exist_ok=True)
-    result = compose("build", "attacker-expired", "attacker-roast")
+    result = compose("build", "attacker-kpasswd", "attacker-roast")
     if result.returncode != 0:
         return result.returncode
 
@@ -92,18 +92,18 @@ def up():
 
 def attack_one():
     result = compose(
-        "run", "--rm", "-T", "attacker-expired",
-        "python", "/opt/lab/scenarios/01-expired-password/exploit.py",
+        "run", "--rm", "-T", "attacker-kpasswd",
+        "python", "/opt/lab/scenarios/01-kpasswd-takeover/exploit.py",
     )
     if result.returncode != 0:
         return result.returncode
 
     print("[*] Using the resulting CIFS ticket to read the protected flag...")
     return compose(
-        "run", "--rm", "-T", "attacker-expired",
-        "smbclient", "//dc1.lab.test/expiredshare",
+        "run", "--rm", "-T", "attacker-kpasswd",
+        "smbclient", "//dc1.lab.test/adminshare",
         "--use-kerberos=required",
-        "--use-krb5-ccache=/artifacts/expired-cifs.ccache",
+        "--use-krb5-ccache=/artifacts/admin-cifs.ccache",
         "-c", "get flag.txt -",
     ).returncode
 
@@ -186,7 +186,7 @@ def fix():
   1. Print the installed Samba version.
   2. Run: apk update && apk add --upgrade samba-dc
   3. Restart the same DC and require exactly Samba 4.15.13.
-  4. CVE-2022-2031: the kpasswd-to-TGT bypass must stop working.
+  4. CVE-2022-32744: the forged Administrator password reset must fail.
   5. CVE-2022-45141: AES must replace the erroneous RC4 service ticket.
      Summer2022! intentionally remains weak and must still be recoverable.
 
@@ -225,10 +225,10 @@ def verify_fixed():
         print("[ERROR] Run python lab.py fix first.", file=sys.stderr)
         return 1
 
-    print("\n[CHECK 1/2] CVE-2022-2031 must now be rejected.")
+    print("\n[CHECK 1/2] CVE-2022-32744 password reset must now be rejected.")
     first = compose(
-        "run", "--rm", "-T", "attacker-expired",
-        "python", "/opt/lab/scenarios/01-expired-password/exploit.py",
+        "run", "--rm", "-T", "attacker-kpasswd",
+        "python", "/opt/lab/scenarios/01-kpasswd-takeover/exploit.py",
     )
     if first.returncode != PATCHED:
         print(
@@ -261,7 +261,7 @@ def reset():
 
 
 def shell(which):
-    service = "attacker-roast" if which == 2 else "attacker-expired"
+    service = "attacker-roast" if which == 2 else "attacker-kpasswd"
     return compose("run", "--rm", service, "/bin/bash").returncode
 
 

@@ -10,18 +10,16 @@ if [ -f "$MARKER" ]; then
 fi
 
 echo "[*] Creating synthetic domain users..."
-if ! samba-tool user list | grep -qx 'expired'; then
-    samba-tool user add expired 'Student!Lab2022' \
-        --use-username-as-cn \
-        --must-change-at-next-login
-fi
-
 if ! samba-tool user list | grep -qx 'student'; then
     samba-tool user create student 'Student!Lab2022'
 fi
 
 if ! samba-tool user list | grep -qx 'svcflag'; then
     samba-tool user create svcflag 'Summer2022!'
+fi
+
+if ! samba-tool spn list student | grep -Fq 'service/student'; then
+    samba-tool spn add service/student student
 fi
 
 if ! samba-tool spn list svcflag | grep -Fq 'HTTP/flag.lab.test'; then
@@ -58,11 +56,11 @@ ldbmodify -H "$LDB_URL" "$LDIF"
 echo "[*] svcflag encryption types:"
 ldbsearch -H "$LDB_URL" -b "$SVC_DN" msDS-SupportedEncryptionTypes
 
-mkdir -p /srv/expiredshare /srv/protected
-printf '%s\n' 'flag{kpasswd_canonicalization_bypass}' > /srv/expiredshare/flag.txt
+mkdir -p /srv/adminshare /srv/protected
+printf '%s\n' 'FLAG{cve32744_domain_takeover}' > /srv/adminshare/flag.txt
 printf '%s\n' 'FLAG{cve45141_second_flag}' > /srv/protected/flag.txt
-chmod 0755 /srv/expiredshare /srv/protected
-chmod 0444 /srv/expiredshare/flag.txt /srv/protected/flag.txt
+chmod 0755 /srv/adminshare /srv/protected
+chmod 0444 /srv/adminshare/flag.txt /srv/protected/flag.txt
 
 if ! grep -q '^    ntlm auth = disabled$' "$SMB_CONF"; then
     sed -i '/^\[global\]$/a\    ntlm auth = disabled' "$SMB_CONF"
@@ -72,13 +70,17 @@ if ! grep -q '^    map to guest = Never$' "$SMB_CONF"; then
     sed -i '/^\[global\]$/a\    map to guest = Never' "$SMB_CONF"
 fi
 
-if ! grep -q '^\[expiredshare\]$' "$SMB_CONF"; then
+if ! grep -q '^    log level = 3$' "$SMB_CONF"; then
+    sed -i '/^\[global\]$/a\    log level = 3' "$SMB_CONF"
+fi
+
+if ! grep -q '^\[adminshare\]$' "$SMB_CONF"; then
     cat >> "$SMB_CONF" <<'EOF'
 
-[expiredshare]
-    path = /srv/expiredshare
+[adminshare]
+    path = /srv/adminshare
     read only = yes
-    valid users = LAB\expired
+    valid users = LAB\Administrator
     guest ok = no
 EOF
 fi
@@ -99,5 +101,5 @@ testparm -s >/dev/null
 touch "$MARKER"
 
 echo "[*] Samba version: $(samba --version)"
-echo "[*] expired password attributes (pwdLastSet must be 0):"
-samba-tool user show expired --attributes=pwdLastSet,accountExpires,userAccountControl
+echo "[*] student SPN required for the attacker-known service key:"
+samba-tool spn list student
